@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ライブ交通費計算</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--main:#9bbcf0;--main-strong:#5b8def;--bg:#f6f7fb;--card:#fff;--text:#1f2937;--sub:#6b7280;--gray:#e5e7eb}
+body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--text)}
+header{padding:14px;text-align:center;font-weight:700;background:var(--main)}
+.container{padding:16px;max-width:480px;margin:auto}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:14px;box-shadow:0 4px 10px rgba(0,0,0,.05)}
+h2{font-size:14px;margin:0 0 8px;color:var(--sub)}
+select,input{width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid var(--gray);max-width:100%}
+input[type="date"]{width:100%;max-width:100%;box-sizing:border-box;}.btn{width:100%;padding:12px;border-radius:12px;border:none;background:var(--gray);font-weight:600;margin-top:12px}
+.btn-main{background:var(--main-strong);color:#fff}
+.nav{display:flex;gap:8px;margin-bottom:16px}
+.nav button{flex:1;padding:12px;border:none;border-radius:12px;background:var(--gray)}
+.nav button.active{background:var(--main);font-weight:600}
+.hidden{display:none}
+.station-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px}
+.small-btn{padding:4px 8px;border:none;border-radius:8px;background:#ef4444;color:#fff;font-size:12px}
+.toggle{display:flex;border-radius:12px;overflow:hidden;border:1px solid var(--gray)}
+.toggle button{flex:1;padding:10px;border:none}
+.toggle .active{background:var(--main-strong);color:#fff}
+.table{width:100%;border-collapse:collapse;font-size:13px}
+.table td,.table th{border-bottom:1px solid var(--gray);padding:6px}
+</style>
+</head>
+<body>
+<header>ライブ交通費計算</header>
+<div class="container">
+<div class="nav">
+<button id="tabCalc" class="active" onclick="showPage('calc')">計算</button>
+<button id="tabSetting" onclick="showPage('setting')">駅登録・料金設定</button>
+<button id="tabHistory" onclick="showPage('history')">履歴</button>
+</div>
+
+<div id="calcPage">
+<div class="card"><h2>日付</h2><input type="date" id="dateInput"></div>
+<div class="card"><h2>出発</h2><select id="from"></select></div>
+<div class="card"><h2>経由</h2><div id="viaArea"></div><button class="btn" onclick="addVia()">＋ 経由追加</button></div>
+<div class="card"><h2>到着</h2><select id="to"></select></div>
+<div class="card"><h2>区分</h2><div class="toggle"><button id="onewayBtn" class="active" onclick="setRound(false)">片道</button><button id="roundBtn" onclick="setRound(true)">往復</button></div></div>
+<button class="btn btn-main" onclick="calculate()">計算</button>
+<div style="height:16px"></div>
+<div id="calcResult"></div>
+</div>
+
+<div id="settingPage" class="hidden">
+<div class="card"><h2>駅追加</h2><input id="stationInput"><button class="btn btn-main" onclick="addStation()">追加</button></div>
+<div class="card"><h2>駅一覧（※初期駅は削除不可）</h2><div id="stationList"></div></div>
+<div class="card"><h2>料金設定</h2><select id="priceFrom"></select><select id="priceTo" style="margin-top:8px"></select><input id="priceValue" type="number" placeholder="料金（円）" style="margin-top:8px"><button class="btn btn-main" onclick="addPrice()">登録</button></div>
+<div class="card"><h2>料金一覧（※初期料金は削除不可）</h2><div id="priceList"></div></div>
+</div>
+
+<div id="historyPage" class="hidden"></div>
+</div>
+
+<script>
+const defaultStations=['大塚','新宿','渋谷','秋葉原','目黒'];
+const defaultPrices={
+ '大塚|新宿':180,
+ '大塚|渋谷':180,
+ '大塚|目黒':210,
+ '大塚|秋葉原':180
+};
+
+let stations=JSON.parse(localStorage.getItem('stations'))||defaultStations.slice();
+let prices=JSON.parse(localStorage.getItem('prices'))||{};
+Object.keys(defaultPrices).forEach(k=>{if(!(k in prices)) prices[k]=defaultPrices[k];});
+localStorage.setItem('prices',JSON.stringify(prices));
+let history=JSON.parse(localStorage.getItem('history'))||[];
+let isRound=false;
+
+function showPage(p){['calc','setting','history'].forEach(x=>{document.getElementById(x+'Page').classList.add('hidden');document.getElementById('tab'+x.charAt(0).toUpperCase()+x.slice(1)).classList.remove('active')});document.getElementById(p+'Page').classList.remove('hidden');document.getElementById('tab'+p.charAt(0).toUpperCase()+p.slice(1)).classList.add('active');if(p==='history') renderHistory()}
+
+function refreshSelects(){
+  ['from','to','priceFrom','priceTo'].forEach(id=>{
+    const sel=document.getElementById(id);
+    sel.innerHTML='<option value="">選択してください</option>';
+    stations.forEach(st=>{
+      const o=document.createElement('option');
+      o.value=st;
+      o.textContent=st;
+      sel.appendChild(o);
+    });
+  });
+}function addVia(){const row=document.createElement('div');row.className='station-row';const s=document.createElement('select');s.innerHTML=document.getElementById('from').innerHTML;const b=document.createElement('button');b.className='small-btn';b.textContent='×';b.onclick=()=>row.remove();row.appendChild(s);row.appendChild(b);viaArea.appendChild(row)}
+
+function setRound(v){isRound=v;onewayBtn.classList.toggle('active',!v);roundBtn.classList.toggle('active',v)}
+function getPrice(a,b){return prices[a+'|'+b]||prices[b+'|'+a]||0}
+
+function calculate(){let r=[from.value];document.querySelectorAll('#viaArea select').forEach(s=>s.value&&r.push(s.value));r.push(to.value);let sum=0;for(let i=0;i<r.length-1;i++) sum+=getPrice(r[i],r[i+1]);if(isRound) sum*=2;history.push({date:dateInput.value||'未設定',route:r.join('→'),price:sum});localStorage.setItem('history',JSON.stringify(history));calcResult.innerHTML=`<div class="card">${r.join(' → ')}：${sum}円</div>`}
+
+function renderHistory(){const area=historyPage;if(!history.length){area.innerHTML='<div class="card">履歴なし</div>';return;}let byMonth={};history.forEach((h,i)=>{const m=(h.date||'未設定').slice(0,7);byMonth[m]=byMonth[m]||{};byMonth[m][h.date]=byMonth[m][h.date]||[];byMonth[m][h.date].push({...h,i});});area.innerHTML='';Object.keys(byMonth).sort().forEach(m=>{let mt=0;let html=`<div class="card"><h2>${m}</h2>`;Object.keys(byMonth[m]).sort().forEach(d=>{const l=byMonth[m][d];const dt=l.reduce((a,b)=>a+b.price,0);mt+=dt;html+=`<h2>${d} 合計 ${dt}円</h2><table class="table">`;l.forEach(x=>{html+=`<tr><td>${x.route}</td><th>${x.price}円 <button class="small-btn" onclick="delHistory(${x.i})">×</button></th></tr>`});html+='</table>'});html+=`<h2>月合計 ${mt}円</h2></div>`;area.innerHTML+=html});area.innerHTML+='<button class="btn" onclick="clearHistory()">履歴を全削除</button>'}
+
+function delHistory(i){history.splice(i,1);localStorage.setItem('history',JSON.stringify(history));renderHistory()}
+function clearHistory(){if(confirm('全削除しますか？')){history=[];localStorage.setItem('history','[]');renderHistory()}}
+
+function addStation(){const v=stationInput.value.trim();if(!v||stations.includes(v))return;stations.push(v);localStorage.setItem('stations',JSON.stringify(stations));stationInput.value='';refreshSelects();renderStationList()}
+
+function renderStationList(){stationList.innerHTML='';stations.forEach((s,i)=>{const isDefault=i<defaultStations.length;stationList.innerHTML+=`<div class="station-row">${s}${isDefault?'':'<button class="small-btn" onclick="delStation('+i+')">×</button>'}</div>`})}
+
+function delStation(i){stations.splice(i,1);localStorage.setItem('stations',JSON.stringify(stations));refreshSelects();renderStationList()}
+
+function addPrice(){const k=priceFrom.value+'|'+priceTo.value;if(!priceFrom.value||!priceTo.value)return;prices[k]=Number(priceValue.value);localStorage.setItem('prices',JSON.stringify(prices));renderPriceList()}
+
+function renderPriceList(){priceList.innerHTML='';Object.keys(prices).forEach(k=>{const isDefault=k in defaultPrices;priceList.innerHTML+=`<div class="station-row">${k.replace('|',' ↔ ')}：${prices[k]}円${isDefault?'':'<button class="small-btn" onclick="delPrice(\''+k+'\')">×</button>'}</div>`})}
+
+function delPrice(k){delete prices[k];localStorage.setItem('prices',JSON.stringify(prices));renderPriceList()}
+
+refreshSelects();renderStationList();renderPriceList();
+</script>
+</body>
+</html>
